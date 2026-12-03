@@ -30,15 +30,20 @@ def scenario(title, pod, path):
     print(f"{title}: удалён {pod}; под снова Ready через {ready:.1f} с; "
           f"проверок {path}: успешно {stats['ok']}, ошибок {stats['fail']}, простой сервиса ≈ {down:.1f} с")
 
-app_pod = subprocess.run(KC + ["get", "pods", "-l", "app=taskapp", "-o", "jsonpath={.items[0].metadata.name}"],
-                         capture_output=True, text=True).stdout
-before = get("/api/tasks?owner=load0@test.kz")[1]["stats"]["total"]
-print(f"Задач у load0@test.kz до теста: {before}")
-scenario("Сценарий 1 (отказ пода приложения)", app_pod, "/healthz")
-scenario("Сценарий 2 (отказ Redis)", "redis-0", "/readyz")
-for _ in range(30):
-    try:
-        after = get("/api/tasks?owner=load0@test.kz")[1]["stats"]["total"]; break
-    except Exception:
-        time.sleep(1)
-print(f"Задач у load0@test.kz после перезапуска Redis: {after} -> потеряно записей: {before - after}")
+def main():
+    app_pod = subprocess.run(KC + ["get", "pods", "-l", "app=taskapp", "-o", "jsonpath={.items[0].metadata.name}"],
+                             capture_output=True, text=True).stdout
+    before = get("/api/tasks?owner=load0@test.kz")[1]["stats"]["total"]
+    print(f"Задач у load0@test.kz до теста: {before}")
+    scenario("Сценарий 1 (отказ пода приложения)", app_pod, "/healthz")
+    scenario("Сценарий 2 (отказ Redis)", "redis-0", "/readyz")
+    for _ in range(30):
+        try:
+            after = get("/api/tasks?owner=load0@test.kz")[1]["stats"]["total"]; break
+        except Exception:
+            time.sleep(1)
+    print(f"Задач у load0@test.kz после перезапуска Redis: {after} -> потеряно записей: {before - after}")
+
+
+if __name__ == "__main__":
+    main()
