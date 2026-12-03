@@ -1,0 +1,68 @@
+# CI/CD: каждый коммит в main -> тесты -> сборка образа -> деплой в Kubernetes
+name: CI/CD to Kubernetes
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+concurrency:
+  group: deploy-main
+  cancel-in-progress: false
+
+jobs:
+  test:
+    name: 1. Test (GitHub-hosted)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.12"
+          cache: pip
+      - run: pip install -r requirements-dev.txt
+      - name: Статический анализ (flake8)
+        run: flake8 app tests wsgi.py
+      - name: Модульные тесты и покрытие
+        run: pytest -v --cov=app --cov-report=term --cov-fail-under=80 --junitxml=reports/junit.xml
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: test-report
+          path: reports/
+
+  build-deploy:
+    name: 2. Build & Deploy (self-hosted → kind)
+    needs: test
+    runs-on: [self-hosted, lab15]
+    env:
+      IMAGE: taskapp:${{ github.sha }}
+    steps:
+      - uses: actions/checkout@v7
+      - name: Сборка Docker-образа
+        run: docker build --build-arg APP_VERSION=$("${{ github.sha }}".Substring(0,7)) -t $env:IMAGE .
+      - name: Загрузка образа в узлы кластера
+        run: kind load docker-image $env:IMAGE --name cloud-lab
+      - name: Подстановка версии образа в манифест
+        run: (Get-Content k8s/app.yaml -Raw).Replace("IMAGE_PLACEHOLDER", $env:IMAGE) | Set-Content rendered-app.yaml -Encoding utf8
+      - name: Деплой (kubectl apply, права только на namespace taskapp)
+        run: |
+          kubectl --kubeconfig $env:KUBECONFIG_CI apply -f k8s/redis.yaml -f rendered-app.yaml
+          kubectl --kubeconfig $env:KUBECONFIG_CI rollout status statefulset/redis --timeout=180s
+          kubectl --kubeconfig $env:KUBECONFIG_CI rollout status deployment/taskapp --timeout=240s
+      - name: Smoke-тест через Ingress (HTTPS)
+        run: |
+          $short = "${{ github.sha }}".Substring(0,7)
+          for ($i = 0; $i -lt 10; $i++) {
+            $r = curl.exe -sk https://taskapp.localtest.me/healthz | ConvertFrom-Json
+            if ($r.version -eq $short) { Write-Host "OK: версия $($r.version) отвечает с пода $($r.pod)"; exit 0 }
+            Start-Sleep -Seconds 3
+          }
+          Write-Error "Smoke-тест не пройден"; exit 1
+      - name: Автоматический откат при ошибке
+        if: failure()
+        run: kubectl --kubeconfig $env:KUBECONFIG_CI rollout undo deployment/taskapp
+      - name: Итог деплоя
+        run: |
+          kubectl --kubeconfig $env:KUBECONFIG_CI get deploy,pods,svc,ingress -o wide
+          "## 🚀 Деплой $env:IMAGE выполнен`nhttps://taskapp.localtest.me" >> $env:GITHUB_STEP_SUMMARY

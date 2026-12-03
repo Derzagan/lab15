@@ -1,0 +1,126 @@
+# Приложение TaskTracker: Deployment, Service, Ingress (HTTPS), HPA, PDB, ServiceMonitor
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: taskapp
+  namespace: taskapp
+  labels: {app: taskapp}
+spec:
+  replicas: 2
+  revisionHistoryLimit: 5
+  strategy:
+    type: RollingUpdate
+    rollingUpdate: {maxSurge: 1, maxUnavailable: 0}   # обновление без простоя
+  selector:
+    matchLabels: {app: taskapp}
+  template:
+    metadata:
+      labels: {app: taskapp}
+    spec:
+      automountServiceAccountToken: false
+      securityContext: {runAsNonRoot: true, runAsUser: 10001, seccompProfile: {type: RuntimeDefault}}
+      containers:
+        - name: taskapp
+          image: IMAGE_PLACEHOLDER
+          imagePullPolicy: IfNotPresent
+          ports:
+            - {name: http, containerPort: 8000}
+          env:
+            - {name: REDIS_HOST, value: redis}
+            - {name: COOKIE_SECURE, value: "1"}
+            - name: SECRET_KEY
+              valueFrom: {secretKeyRef: {name: taskapp-secrets, key: SECRET_KEY}}
+            - name: REDIS_PASSWORD
+              valueFrom: {secretKeyRef: {name: taskapp-secrets, key: REDIS_PASSWORD}}
+          readinessProbe:
+            httpGet: {path: /readyz, port: http}
+            periodSeconds: 5
+          livenessProbe:
+            httpGet: {path: /healthz, port: http}
+            initialDelaySeconds: 5
+            periodSeconds: 10
+          resources:
+            requests: {cpu: 50m, memory: 80Mi}
+            limits: {cpu: 500m, memory: 200Mi}
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities: {drop: ["ALL"]}
+          volumeMounts:
+            - {name: tmp, mountPath: /tmp}
+      volumes:
+        - name: tmp
+          emptyDir: {}
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: taskapp
+  namespace: taskapp
+  labels: {app: taskapp}
+spec:
+  selector: {app: taskapp}
+  ports:
+    - {name: http, port: 80, targetPort: http}
+---
+apiVersion: networking.k8s.io/v1
+kind: Ingress
+metadata:
+  name: taskapp
+  namespace: taskapp
+  annotations:
+    cert-manager.io/cluster-issuer: lab-ca
+    nginx.ingress.kubernetes.io/ssl-redirect: "true"
+spec:
+  ingressClassName: nginx
+  tls:
+    - hosts: [taskapp.localtest.me]
+      secretName: taskapp-tls
+  rules:
+    - host: taskapp.localtest.me
+      http:
+        paths:
+          - path: /
+            pathType: Prefix
+            backend:
+              service: {name: taskapp, port: {name: http}}
+---
+# Отказоустойчивость: не менее 1 пода при плановых работах
+apiVersion: policy/v1
+kind: PodDisruptionBudget
+metadata:
+  name: taskapp
+  namespace: taskapp
+spec:
+  minAvailable: 1
+  selector:
+    matchLabels: {app: taskapp}
+---
+# Автомасштабирование 2..5 подов по загрузке CPU
+apiVersion: autoscaling/v2
+kind: HorizontalPodAutoscaler
+metadata:
+  name: taskapp
+  namespace: taskapp
+spec:
+  scaleTargetRef: {apiVersion: apps/v1, kind: Deployment, name: taskapp}
+  minReplicas: 2
+  maxReplicas: 5
+  metrics:
+    - type: Resource
+      resource:
+        name: cpu
+        target: {type: Utilization, averageUtilization: 60}
+---
+# Сбор метрик приложения в Prometheus
+apiVersion: monitoring.coreos.com/v1
+kind: ServiceMonitor
+metadata:
+  name: taskapp
+  namespace: taskapp
+  labels: {app: taskapp}
+spec:
+  selector:
+    matchLabels: {app: taskapp}
+  endpoints:
+    - {port: http, path: /metrics, interval: 10s}

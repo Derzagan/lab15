@@ -1,0 +1,4 @@
+apiVersion: v2
+name: platform
+description: CA для HTTPS-сертификатов и дашборд Grafana для TaskTracker
+version: 1.0.0

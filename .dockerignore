@@ -1,0 +1,7 @@
+.git
+terraform
+tests
+k8s
+load
+docs
+**/__pycache__
