@@ -22,6 +22,7 @@ spec:
         prometheus.io/path: /metrics
     spec:
       automountServiceAccountToken: false
+      enableServiceLinks: false        # без авто-переменных REDIS_PORT=tcp://... от Service
       securityContext: {runAsNonRoot: true, runAsUser: 10001, seccompProfile: {type: RuntimeDefault}}
       containers:
         - name: taskapp
@@ -31,6 +32,7 @@ spec:
             - {name: http, containerPort: 8000}
           env:
             - {name: REDIS_HOST, value: redis}
+            - {name: REDIS_PORT, value: "6379"}
             - {name: COOKIE_SECURE, value: "1"}
             - name: SECRET_KEY
               valueFrom: {secretKeyRef: {name: taskapp-secrets, key: SECRET_KEY}}
