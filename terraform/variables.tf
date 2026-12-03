@@ -5,14 +5,14 @@ variable "cluster_name" {
 }
 
 variable "app_domain" {
-  description = "Домен приложения (*.localtest.me указывает на 127.0.0.1)"
+  description = "Домен приложения (*.127.0.0.2.nip.io указывает на 127.0.0.2)"
   type        = string
-  default     = "taskapp.localtest.me"
+  default     = "taskapp.127.0.0.2.nip.io"
 }
 
 variable "grafana_domain" {
   type    = string
-  default = "grafana.localtest.me"
+  default = "grafana.127.0.0.2.nip.io"
 }
 
 variable "prometheus_retention" {

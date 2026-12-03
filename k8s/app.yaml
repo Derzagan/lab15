@@ -1,4 +1,4 @@
-# Приложение TaskTracker: Deployment, Service, Ingress (HTTPS), HPA, PDB, ServiceMonitor
+# Приложение TaskTracker: Deployment, Service, Ingress (HTTPS), HPA, PDB
 apiVersion: apps/v1
 kind: Deployment
 metadata:
@@ -16,6 +16,10 @@ spec:
   template:
     metadata:
       labels: {app: taskapp}
+      annotations:                     # Prometheus находит поды по аннотациям
+        prometheus.io/scrape: "true"
+        prometheus.io/port: "8000"
+        prometheus.io/path: /metrics
     spec:
       automountServiceAccountToken: false
       securityContext: {runAsNonRoot: true, runAsUser: 10001, seccompProfile: {type: RuntimeDefault}}
@@ -74,10 +78,10 @@ metadata:
 spec:
   ingressClassName: nginx
   tls:
-    - hosts: [taskapp.localtest.me]
+    - hosts: [taskapp.127.0.0.2.nip.io]
       secretName: taskapp-tls
   rules:
-    - host: taskapp.localtest.me
+    - host: taskapp.127.0.0.2.nip.io
       http:
         paths:
           - path: /
@@ -111,16 +115,3 @@ spec:
       resource:
         name: cpu
         target: {type: Utilization, averageUtilization: 60}
----
-# Сбор метрик приложения в Prometheus
-apiVersion: monitoring.coreos.com/v1
-kind: ServiceMonitor
-metadata:
-  name: taskapp
-  namespace: taskapp
-  labels: {app: taskapp}
-spec:
-  selector:
-    matchLabels: {app: taskapp}
-  endpoints:
-    - {port: http, path: /metrics, interval: 10s}

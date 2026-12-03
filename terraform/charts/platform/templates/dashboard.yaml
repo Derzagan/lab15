@@ -1,9 +1,0 @@
-apiVersion: v1
-kind: ConfigMap
-metadata:
-  name: taskapp-dashboard
-  labels:
-    grafana_dashboard: "1"
-data:
-  taskapp.json: |-
-{{ .Files.Get "dashboards/taskapp.json" | indent 4 }}

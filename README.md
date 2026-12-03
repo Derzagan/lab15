@@ -6,7 +6,7 @@
 
 | Слой | Реализация |
 |---|---|
-| IaC | Terraform (`terraform/`): кластер Kubernetes (kind), ingress-nginx, cert-manager, kube-prometheus-stack, metrics-server, namespace, Secrets, RBAC, квоты |
+| IaC | Terraform (`terraform/`): кластер Kubernetes (kind), ingress-nginx, cert-manager, Prometheus, Grafana, metrics-server, namespace, Secrets, RBAC, квоты |
 | Приложение | Kubernetes (`k8s/`): Deployment (2–5 реплик, HPA), Service, Ingress (HTTPS), PDB, Redis StatefulSet + PVC, NetworkPolicy |
 | CI/CD | GitHub Actions (`.github/workflows/cicd.yml`): тесты → сборка образа → деплой → smoke-тест → автооткат |
 | Безопасность | Kubernetes Secrets, RBAC (ci-deployer, developers), HTTPS через собственный CA, non-root контейнеры, NetworkPolicy |
@@ -20,7 +20,7 @@ terraform init
 terraform apply            # кластер + платформа (~10 мин)
 ```
 
-Приложение: https://taskapp.localtest.me · Grafana: https://grafana.localtest.me
+Приложение: https://taskapp.127.0.0.2.nip.io · Grafana: https://grafana.127.0.0.2.nip.io
 
 ## Нагрузочный тест
 

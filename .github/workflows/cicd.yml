@@ -54,7 +54,7 @@ jobs:
         run: |
           $short = "${{ github.sha }}".Substring(0,7)
           for ($i = 0; $i -lt 10; $i++) {
-            $r = curl.exe -sk https://taskapp.localtest.me/healthz | ConvertFrom-Json
+            $r = curl.exe -sk https://taskapp.127.0.0.2.nip.io/healthz | ConvertFrom-Json
             if ($r.version -eq $short) { Write-Host "OK: версия $($r.version) отвечает с пода $($r.pod)"; exit 0 }
             Start-Sleep -Seconds 3
           }
@@ -65,4 +65,4 @@ jobs:
       - name: Итог деплоя
         run: |
           kubectl --kubeconfig $env:KUBECONFIG_CI get deploy,pods,svc,ingress -o wide
-          "## 🚀 Деплой $env:IMAGE выполнен`nhttps://taskapp.localtest.me" >> $env:GITHUB_STEP_SUMMARY
+          "## 🚀 Деплой $env:IMAGE выполнен`nhttps://taskapp.127.0.0.2.nip.io" >> $env:GITHUB_STEP_SUMMARY

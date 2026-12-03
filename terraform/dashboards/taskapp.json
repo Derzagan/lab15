@@ -344,7 +344,7 @@
       "type": "prometheus",
       "uid": "prometheus"
      },
-     "expr": "avg(up{namespace=\"taskapp\",job=\"taskapp\"})",
+     "expr": "avg(up{namespace=\"taskapp\",job=\"kubernetes-pods\",app=\"taskapp\"})",
      "refId": "A"
     }
    ]

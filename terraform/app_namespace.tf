@@ -76,9 +76,9 @@ resource "kubernetes_role_v1" "ci" {
     namespace = kubernetes_namespace_v1.app.metadata[0].name
   }
   rule {
-    api_groups = ["", "apps", "networking.k8s.io", "autoscaling", "policy", "monitoring.coreos.com", "cert-manager.io"]
+    api_groups = ["", "apps", "networking.k8s.io", "autoscaling", "policy", "cert-manager.io"]
     resources = ["deployments", "statefulsets", "replicasets", "services", "configmaps", "persistentvolumeclaims",
-    "ingresses", "horizontalpodautoscalers", "poddisruptionbudgets", "servicemonitors", "certificates", "networkpolicies"]
+    "ingresses", "horizontalpodautoscalers", "poddisruptionbudgets", "certificates", "networkpolicies"]
     verbs = ["get", "list", "watch", "create", "update", "patch"]
   }
   rule {

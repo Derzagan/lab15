@@ -68,58 +68,95 @@ resource "kubernetes_secret_v1" "grafana_admin" {
   }
 }
 
-resource "helm_release" "monitoring" {
-  name       = "kps"
+# Prometheus: сбор метрик (без оператора — экономия памяти).
+# Цели находятся автоматически по аннотациям prometheus.io/scrape у подов.
+resource "helm_release" "prometheus" {
+  name       = "prometheus"
   repository = "https://prometheus-community.github.io/helm-charts"
-  chart      = "kube-prometheus-stack"
-  version    = "94.4.1"
+  chart      = "prometheus"
+  version    = "31.0.2"
   namespace  = kubernetes_namespace_v1.monitoring.metadata[0].name
   wait       = true
-  timeout    = 1200
+  timeout    = 900
 
   values = [yamlencode({
-    alertmanager          = { enabled = false }
-    kubeEtcd              = { enabled = false }
-    kubeControllerManager = { enabled = false }
-    kubeScheduler         = { enabled = false }
-    kubeProxy             = { enabled = false }
-    prometheus = {
-      prometheusSpec = {
-        retention                               = var.prometheus_retention
-        scrapeInterval                          = "10s"
-        serviceMonitorSelectorNilUsesHelmValues = false
-        podMonitorSelectorNilUsesHelmValues     = false
-        resources = {
-          requests = { cpu = "100m", memory = "300Mi" }
-          limits   = { memory = "700Mi" }
-        }
+    alertmanager             = { enabled = false }
+    prometheus-pushgateway   = { enabled = false }
+    prometheus-node-exporter = { enabled = false }
+    kube-state-metrics       = { resources = { requests = { cpu = "10m", memory = "32Mi" }, limits = { memory = "96Mi" } } }
+    configmapReload          = { prometheus = { resources = { requests = { cpu = "5m", memory = "10Mi" } } } }
+    server = {
+      retention        = var.prometheus_retention
+      global           = { scrape_interval = "10s", evaluation_interval = "30s" }
+      persistentVolume = { enabled = true, size = "2Gi" }
+      resources = {
+        requests = { cpu = "100m", memory = "200Mi" }
+        limits   = { memory = "450Mi" }
       }
     }
-    grafana = {
-      admin         = { existingSecret = kubernetes_secret_v1.grafana_admin.metadata[0].name }
-      resources     = { requests = { cpu = "50m", memory = "128Mi" } }
-      "grafana.ini" = { server = { root_url = "https://${var.grafana_domain}" } }
-      ingress = {
-        enabled          = true
-        ingressClassName = "nginx"
-        hosts            = [var.grafana_domain]
-        annotations      = { "cert-manager.io/cluster-issuer" = "lab-ca" }
-        tls              = [{ secretName = "grafana-tls", hosts = [var.grafana_domain] }]
-      }
-      sidecar = { dashboards = { enabled = true, label = "grafana_dashboard", searchNamespace = "ALL" } }
-    }
-    prometheus-node-exporter = { resources = { requests = { cpu = "10m", memory = "20Mi" } } }
   })]
 
-  depends_on = [helm_release.ingress_nginx, helm_release.cert_manager]
+  depends_on = [helm_release.ingress_nginx]
 }
 
-# Локальный чарт: удостоверяющий центр (CA) для HTTPS и дашборд Grafana
+# Grafana: визуализация метрик. Одна копия, без sidecar-контейнеров,
+# источник данных и дашборд подключаются при старте (provisioning).
+resource "helm_release" "grafana" {
+  name       = "grafana"
+  repository = "https://grafana.github.io/helm-charts"
+  chart      = "grafana"
+  version    = "10.5.15"
+  namespace  = kubernetes_namespace_v1.monitoring.metadata[0].name
+  wait       = true
+  timeout    = 900
+
+  values = [yamlencode({
+    admin              = { existingSecret = kubernetes_secret_v1.grafana_admin.metadata[0].name }
+    deploymentStrategy = { type = "Recreate" }
+    resources          = { requests = { cpu = "50m", memory = "100Mi" }, limits = { memory = "300Mi" } }
+    "grafana.ini" = {
+      server       = { root_url = "https://${var.grafana_domain}" }
+      date_formats = { default_timezone = "browser" }
+      analytics    = { reporting_enabled = false, check_for_updates = false }
+    }
+    ingress = {
+      enabled          = true
+      ingressClassName = "nginx"
+      hosts            = [var.grafana_domain]
+      annotations      = { "cert-manager.io/cluster-issuer" = "lab-ca" }
+      tls              = [{ secretName = "grafana-tls", hosts = [var.grafana_domain] }]
+    }
+    datasources = { "datasources.yaml" = { apiVersion = 1, datasources = [{
+      name = "Prometheus", type = "prometheus", uid = "prometheus", access = "proxy", isDefault = true
+      url  = "http://prometheus-server.monitoring"
+    }] } }
+    dashboardProviders = { "dashboardproviders.yaml" = { apiVersion = 1, providers = [{
+      name    = "default", orgId = 1, folder = "", type = "file", disableDeletion = false, editable = true
+      options = { path = "/var/lib/grafana/dashboards/default" }
+    }] } }
+    dashboardsConfigMaps = { default = kubernetes_config_map_v1.taskapp_dashboard.metadata[0].name }
+  })]
+
+  depends_on = [helm_release.prometheus, helm_release.platform]
+}
+
+# Дашборд Grafana для приложения (подключается к Grafana как файл)
+resource "kubernetes_config_map_v1" "taskapp_dashboard" {
+  metadata {
+    name      = "grafana-dashboards-taskapp"
+    namespace = kubernetes_namespace_v1.monitoring.metadata[0].name
+  }
+  data = {
+    "taskapp.json" = file("${path.module}/dashboards/taskapp.json")
+  }
+}
+
+# Локальный чарт: удостоверяющий центр (CA) для HTTPS-сертификатов
 resource "helm_release" "platform" {
   name      = "platform"
   chart     = "${path.module}/charts/platform"
   namespace = kubernetes_namespace_v1.monitoring.metadata[0].name
   wait      = true
 
-  depends_on = [helm_release.cert_manager, helm_release.monitoring]
+  depends_on = [helm_release.cert_manager]
 }

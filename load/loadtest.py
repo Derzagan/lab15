@@ -11,7 +11,7 @@ import time
 import urllib.request
 from collections import Counter
 
-BASE = "https://taskapp.localtest.me"
+BASE = "https://taskapp.127.0.0.2.nip.io"
 CTX = ssl._create_unverified_context()  # сертификат выдан собственным CA стенда
 
 
