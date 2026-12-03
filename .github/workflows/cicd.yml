@@ -46,6 +46,7 @@ jobs:
       - name: Подстановка версии образа в манифест
         run: (Get-Content k8s/app.yaml -Raw).Replace("IMAGE_PLACEHOLDER", $env:IMAGE) | Set-Content rendered-app.yaml -Encoding utf8
       - name: Деплой (kubectl apply, права только на namespace taskapp)
+        id: deploy
         run: |
           kubectl --kubeconfig $env:KUBECONFIG_CI apply -f k8s/redis.yaml -f rendered-app.yaml
           kubectl --kubeconfig $env:KUBECONFIG_CI rollout status statefulset/redis --timeout=180s
@@ -60,7 +61,7 @@ jobs:
           }
           Write-Error "Smoke-тест не пройден"; exit 1
       - name: Автоматический откат при ошибке
-        if: failure()
+        if: failure() && (steps.deploy.outcome == 'success' || steps.deploy.outcome == 'failure')
         run: kubectl --kubeconfig $env:KUBECONFIG_CI rollout undo deployment/taskapp
       - name: Итог деплоя
         run: |
