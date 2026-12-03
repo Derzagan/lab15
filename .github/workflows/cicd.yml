@@ -56,14 +56,14 @@ jobs:
           $short = "${{ github.sha }}".Substring(0,7)
           for ($i = 0; $i -lt 10; $i++) {
             $r = curl.exe -sk https://taskapp.127.0.0.2.nip.io/healthz | ConvertFrom-Json
-            if ($r.version -eq $short) { Write-Host "OK: версия $($r.version) отвечает с пода $($r.pod)"; exit 0 }
+            if ($r.version -eq $short) { Write-Host "OK: version $($r.version) served by pod $($r.pod)"; exit 0 }
             Start-Sleep -Seconds 3
           }
-          Write-Error "Smoke-тест не пройден"; exit 1
+          Write-Error "Smoke test failed"; exit 1
       - name: Автоматический откат при ошибке
         if: failure() && (steps.deploy.outcome == 'success' || steps.deploy.outcome == 'failure')
         run: kubectl --kubeconfig $env:KUBECONFIG_CI rollout undo deployment/taskapp
       - name: Итог деплоя
         run: |
           kubectl --kubeconfig $env:KUBECONFIG_CI get deploy,pods,svc,ingress -o wide
-          "## 🚀 Деплой $env:IMAGE выполнен`nhttps://taskapp.127.0.0.2.nip.io" >> $env:GITHUB_STEP_SUMMARY
+          "## Deploy OK: $env:IMAGE`nhttps://taskapp.127.0.0.2.nip.io" >> $env:GITHUB_STEP_SUMMARY
